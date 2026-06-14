@@ -164,6 +164,42 @@ def handle_start_teleoperation(request: TeleoperateRequest, websocket_manager=No
             f"Starting teleoperation with leader port: {request.leader_port}, follower port: {request.follower_port}"
         )
 
+        # --- DEBUG: connection diagnostics --------------------------------
+        # Surface the most common "연결 안됨" causes before we even open a port:
+        # a port that the OS doesn't see, or leader/follower pointed at the SAME
+        # port (the follower opens it first, so the leader then fails with
+        # "Port is in use").
+        try:
+            from .utils.config import find_available_ports
+
+            available = find_available_ports()
+        except Exception as _e:  # pragma: no cover - diagnostic only
+            available = []
+            logger.warning(f"[teleop-debug] could not enumerate ports: {_e}")
+        logger.info(f"[teleop-debug] available serial ports on system: {available}")
+        logger.info(
+            f"[teleop-debug] requested leader={request.leader_port!r} "
+            f"(present={request.leader_port in available}), "
+            f"follower={request.follower_port!r} "
+            f"(present={request.follower_port in available})"
+        )
+        logger.info(
+            f"[teleop-debug] configs: leader={request.leader_config!r}, follower={request.follower_config!r}"
+        )
+        if request.leader_port == request.follower_port:
+            logger.error(
+                f"[teleop-debug] leader and follower are BOTH set to {request.leader_port!r}. "
+                "They must be two different serial ports — the follower opens the port first, "
+                "so the leader then fails to connect. Re-run port detection for one of the arms."
+            )
+        for side, port in (("leader", request.leader_port), ("follower", request.follower_port)):
+            if port not in available:
+                logger.warning(
+                    f"[teleop-debug] {side} port {port!r} is not in the OS port list {available} — "
+                    "the arm is likely unplugged, powered off, or held open by another process."
+                )
+        # ------------------------------------------------------------------
+
         # Setup calibration files
         leader_config_name, follower_config_name = setup_calibration_files(
             request.leader_config, request.follower_config
@@ -193,19 +229,31 @@ def handle_start_teleoperation(request: TeleoperateRequest, websocket_manager=No
         try:
             robot.bus.connect()
         except Exception as e:
+            logger.error(
+                f"[teleop-debug] follower connect FAILED on {request.follower_port}: "
+                f"{type(e).__name__}: {e}",
+                exc_info=True,
+            )
             raise RuntimeError(
                 f"Could not connect to the follower arm on {request.follower_port}. "
                 "Make sure it's plugged in and powered on, then try again."
             ) from e
+        logger.info("[teleop-debug] follower connected OK")
 
         logger.info("Connecting to leader arm...")
         try:
             teleop_device.bus.connect()
         except Exception as e:
+            logger.error(
+                f"[teleop-debug] leader connect FAILED on {request.leader_port}: "
+                f"{type(e).__name__}: {e}",
+                exc_info=True,
+            )
             raise RuntimeError(
                 f"Could not connect to the leader arm on {request.leader_port}. "
                 "Make sure it's plugged in and powered on, then try again."
             ) from e
+        logger.info("[teleop-debug] leader connected OK")
 
         # Write calibration to motors' memory
         logger.info("Writing calibration to motors...")
@@ -283,7 +331,7 @@ def handle_start_teleoperation(request: TeleoperateRequest, websocket_manager=No
         teleoperation_active = False
         current_robot = None
         current_teleop = None
-        logger.error(f"Failed to start teleoperation: {e}")
+        logger.error(f"Failed to start teleoperation: {e}", exc_info=True)
         # str(e) is already a user-facing message for the connection failures
         # raised above; the toast title supplies the "error starting" context.
         return {"success": False, "message": str(e)}

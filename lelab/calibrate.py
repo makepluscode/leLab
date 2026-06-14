@@ -263,6 +263,27 @@ class CalibrationManager:
 
             self._update_status(status="connecting", message="Connecting to device...")
 
+            # --- DEBUG: connection diagnostics ----------------------------
+            try:
+                from .utils.config import find_available_ports
+
+                available = find_available_ports()
+            except Exception as _e:  # pragma: no cover - diagnostic only
+                available = []
+                logger.warning(f"[calib-debug] could not enumerate ports: {_e}")
+            logger.info(
+                f"[calib-debug] device_type={request.device_type} port={request.port!r} "
+                f"(present={request.port in available}) config={request.config_file!r} "
+                f"available={available}"
+            )
+            if request.port not in available:
+                logger.warning(
+                    f"[calib-debug] port {request.port!r} is not in the OS port list {available} — "
+                    "the device is likely unplugged, powered off, or held open by another process "
+                    "(e.g. a running teleoperation session)."
+                )
+            # --------------------------------------------------------------
+
             # Create and connect device
             if request.device_type == "robot":
                 self.device = make_robot_from_config(config)
@@ -270,7 +291,15 @@ class CalibrationManager:
                 self.device = make_teleoperator_from_config(config)
 
             logger.info("Connecting to device...")
-            self.device.connect(calibrate=False)
+            try:
+                self.device.connect(calibrate=False)
+            except Exception as e:
+                logger.error(
+                    f"[calib-debug] connect FAILED on {request.port}: {type(e).__name__}: {e}",
+                    exc_info=True,
+                )
+                raise
+            logger.info("[calib-debug] device connected OK")
 
             if self.stop_calibration:
                 logger.info("Calibration stopped after device connection")
