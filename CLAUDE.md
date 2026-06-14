@@ -71,3 +71,33 @@ Hardcoded for **SO-101 leader/follower arms** (`so101_leader`, `so101_follower`)
 ## Phone camera / HTTPS
 
 Phone-as-camera streaming requires HTTPS. See [PHONE_CAMERA_SETUP.md](PHONE_CAMERA_SETUP.md) and [HTTPS_SETUP.md](HTTPS_SETUP.md). Self-signed certs go in `certs/`. The default `lelab-fullstack` does **not** start with HTTPS — for phone cameras run uvicorn manually with `--ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem`.
+
+## Commit conventions
+
+This repo follows **[Conventional Commits](https://www.conventionalcommits.org/)**. Match the existing history (`git log`).
+
+**Subject line:** `type(scope): summary`
+
+- **type** — one of: `feat`, `fix`, `refactor`, `chore`, `ci`, `build`, `style`, `test`, `docs`.
+- **scope** — the area touched, in parentheses. Use the feature module or surface, e.g. `teleop`, `calibrate`, `calibration-ui`, `server`, `backend`, `frontend`, `cameras`, `rollout`, `train`, `hub`, `hf_cloud`, `space`, `ci`. Dependency bumps use `build(deps)` / `build(deps-dev)`. The scope is conventional but not mandatory (some `ci:` / `chore:` / `test:` commits omit it).
+- **summary** — imperative mood, lowercase first word, no trailing period, ~50–72 chars (e.g. `fix(teleop): report connection failures and stop cleanly on exit`).
+
+**Body** (use whenever the change isn't trivial):
+
+- Blank line after the subject, then wrap prose at ~72 columns.
+- Explain the **problem and the why**, not just the what. State the root cause for bug fixes.
+- When a change spans layers, group the details under labels like `Backend:` / `Frontend:` with bullet points.
+- Mention added tests and any manual verification (`Verified ...`) when relevant.
+
+**Footer:**
+
+- Reference issues with `Fixes #N` (closes it) or inline `(issues #N, #M)`.
+
+**Examples from history:**
+
+```
+fix(train): correct pi0_fast policy type value in dropdown
+feat(hub): stamp datasets pushed from LeLab with a "LeLab" tag
+ci: scope lockfile guard to contents:read
+build(deps-dev): bump vite 5→8 with compatible plugin-react-swc 4
+```
